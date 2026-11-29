@@ -2,7 +2,7 @@ import type { Reading } from './contract';
 import { uuidv7 } from './ids';
 import { MAX_CHANNELS, MAX_READINGS_PER_CHANNEL_PER_DAY, type UploadOptions } from './config';
 import { isPermittedPath, matchPath, type PathMatch, type Unit } from './mapping';
-import type { ReadingQueue } from './queue';
+import { MAX_AGE_MS, type ReadingQueue } from './queue';
 
 /**
  * Pure record policy for upload: decides which SignalK samples are kept. Nothing here subscribes,
@@ -61,7 +61,14 @@ export interface Delta {
 /** Persisted per-channel state of kept readings; see ReadingQueue.saveChannels. */
 export type ChannelSnapshot = Record<
   string,
-  { lastKeptMs: number; lastKeptValue: number; day: string; dayCount: number }
+  {
+    lastKeptMs: number;
+    lastKeptValue: number;
+    day: string;
+    dayCount: number;
+    lastFlushMs?: number;
+    pending?: { recordedAtMs: number; value: number; converted: number };
+  }
 >;
 
 export interface SamplerOptions {
@@ -70,6 +77,7 @@ export interface SamplerOptions {
   options: UploadOptions;
   sink: ReadingSink;
   now: () => number;
+  onPendingChanged?: () => void;
 }
 
 export interface SamplerStats {
@@ -92,6 +100,8 @@ interface ChannelState {
   lastKeptValue: number;
   day: string;
   dayCount: number;
+  lastFlushMs?: number;
+  pending?: { recordedAtMs: number; value: number; converted: number };
 }
 
 type CategoryKey = 'engineHours' | 'batteries' | 'tanks';
@@ -123,6 +133,16 @@ export function createSampler(cfg: SamplerOptions) {
   const overflow = new Set<string>();
   let kept = 0;
 
+  function canRecordRuntime(match: PathMatch): boolean {
+    const settings = cfg.options.engineHours;
+    return (
+      match.category === 'engineHours' &&
+      cfg.options.uploadEnabled &&
+      settings.active &&
+      (settings.instanceMode !== 'selected' || settings.instanceIds.includes(match.instance))
+    );
+  }
+
   // Seed from a previous run. Untrusted file content: validate every field.
   if (typeof cfg.initial === 'object' && cfg.initial !== null) {
     for (const [p, v] of Object.entries(cfg.initial as Record<string, unknown>)) {
@@ -143,7 +163,40 @@ export function createSampler(cfg: SamplerOptions) {
       }
       if (lastKeptMs > cfg.now() + FUTURE_SLACK_MS) continue;
       const count = Math.min(Math.max(Math.trunc(dayCount), 0), MAX_READINGS_PER_CHANNEL_PER_DAY);
-      channels.set(p, { lastSeenMs: lastKeptMs, lastKeptMs, lastKeptValue, day, dayCount: count });
+      const match = matchPath(p);
+      const pending =
+        o.pending && typeof o.pending === 'object' ? (o.pending as Record<string, unknown>) : null;
+      const now = cfg.now();
+      const pendingSample =
+        match &&
+        canRecordRuntime(match) &&
+        pending &&
+        typeof pending.recordedAtMs === 'number' &&
+        pending.recordedAtMs > lastKeptMs &&
+        pending.recordedAtMs <= now + FUTURE_SLACK_MS &&
+        pending.recordedAtMs >= now - MAX_AGE_MS &&
+        typeof pending.value === 'number' &&
+        Number.isFinite(pending.value) &&
+        pending.value >= 0
+          ? {
+              recordedAtMs: pending.recordedAtMs,
+              value: pending.value,
+              converted: pending.value / 3600,
+            }
+          : undefined;
+      channels.set(p, {
+        lastSeenMs: Math.max(lastKeptMs, pendingSample?.recordedAtMs ?? -Infinity),
+        lastKeptMs,
+        lastKeptValue,
+        day,
+        dayCount: count,
+        ...(typeof o.lastFlushMs === 'number' &&
+        Number.isFinite(o.lastFlushMs) &&
+        o.lastFlushMs <= now + FUTURE_SLACK_MS
+          ? { lastFlushMs: o.lastFlushMs }
+          : {}),
+        ...(pendingSample ? { pending: pendingSample } : {}),
+      });
     }
   }
 
@@ -189,9 +242,23 @@ export function createSampler(cfg: SamplerOptions) {
     if (ch.lastKeptMs !== null) {
       if (recordedAtMs <= ch.lastKeptMs) return null;
       const elapsed = recordedAtMs - ch.lastKeptMs;
-      if (elapsed < cat.recordIntervalMinutes * 60_000) return null;
+      const now = cfg.now();
+      const waitAfterFlush =
+        ch.lastFlushMs !== undefined &&
+        ch.lastFlushMs <= now + FUTURE_SLACK_MS &&
+        now - ch.lastFlushMs < cat.recordIntervalMinutes * 60_000;
       const min = thresholdFor(cfg.options, m.category, m.unit);
       const changed = Math.abs(converted - ch.lastKeptValue) >= min;
+      if (elapsed < cat.recordIntervalMinutes * 60_000 || waitAfterFlush) {
+        // Runtime is a cumulative counter. Keep the latest meaningful value observed during a
+        // short trip, then flush it once the ordinary interval is eligible even if no later delta
+        // arrives. Other categories retain their historical drop-on-throttle behavior.
+        if (canRecordRuntime(m) && (min === 0 || changed) && value !== ch.pending?.value) {
+          ch.pending = { recordedAtMs, value, converted };
+          cfg.onPendingChanged?.();
+        }
+        return null;
+      }
       if (!(min === 0 || changed || elapsed >= DAY_MS)) return null;
     }
 
@@ -210,6 +277,7 @@ export function createSampler(cfg: SamplerOptions) {
     const dayCountAfter = ch.dayCount;
     ch.lastKeptMs = recordedAtMs;
     ch.lastKeptValue = converted;
+    delete ch.pending;
     kept += 1;
     // Emit the raw SI value; `converted` is only kept for change detection.
     return {
@@ -266,6 +334,80 @@ export function createSampler(cfg: SamplerOptions) {
     return out.length;
   }
 
+  /** Writes eligible pending engine runtime samples without requiring another Signal K delta. */
+  async function flushEligible(at = cfg.now()): Promise<number> {
+    const out: { reading: SampledReading; undo: () => void }[] = [];
+    for (const [path, ch] of channels) {
+      const pending = ch.pending;
+      if (!pending || ch.lastKeptMs === null) continue;
+      const m = matchPath(path);
+      if (
+        !m ||
+        !canRecordRuntime(m) ||
+        pending.recordedAtMs <= ch.lastKeptMs ||
+        pending.recordedAtMs < at - MAX_AGE_MS
+      ) {
+        delete ch.pending;
+        cfg.onPendingChanged?.();
+        continue;
+      }
+      const cat = cfg.options.engineHours;
+      // Eligibility follows the same wall-clock interval as the sampler's next accepted sample;
+      // the queued reading still carries the source timestamp from the short trip.
+      const lastQueueMs =
+        ch.lastFlushMs !== undefined && ch.lastFlushMs <= at + FUTURE_SLACK_MS
+          ? Math.max(ch.lastKeptMs, ch.lastFlushMs)
+          : ch.lastKeptMs;
+      if (at - lastQueueMs < cat.recordIntervalMinutes * 60_000) continue;
+      if (pending.recordedAtMs > at + FUTURE_SLACK_MS) continue;
+      const before = { ...ch };
+      const day = new Date(pending.recordedAtMs).toISOString().slice(0, 10);
+      if (ch.day !== day) {
+        ch.day = day;
+        ch.dayCount = 0;
+      }
+      if (ch.dayCount >= MAX_READINGS_PER_CHANNEL_PER_DAY) {
+        delete ch.pending;
+        cfg.onPendingChanged?.();
+        continue;
+      }
+      ch.dayCount += 1;
+      ch.lastKeptMs = pending.recordedAtMs;
+      ch.lastFlushMs = at;
+      ch.lastSeenMs = Math.max(ch.lastSeenMs, pending.recordedAtMs);
+      ch.lastKeptValue = pending.converted;
+      delete ch.pending;
+      const dayCountAfter = ch.dayCount;
+      out.push({
+        reading: {
+          path,
+          value: pending.value,
+          recordedAt: new Date(pending.recordedAtMs).toISOString(),
+        },
+        undo: () => {
+          if (ch.lastKeptMs === pending.recordedAtMs && ch.dayCount === dayCountAfter) {
+            const newer = ch.pending;
+            delete ch.lastFlushMs;
+            Object.assign(ch, before);
+            if (newer) ch.pending = newer;
+          }
+        },
+      });
+    }
+    let written = 0;
+    try {
+      for (const sample of out) {
+        await cfg.sink.write(sample.reading);
+        written += 1;
+        kept += 1;
+      }
+    } catch (err) {
+      for (const sample of out.slice(written).reverse()) sample.undo();
+      throw err;
+    }
+    return written;
+  }
+
   return {
     handleDelta,
     /** Only channels that have kept a reading. */
@@ -278,6 +420,8 @@ export function createSampler(cfg: SamplerOptions) {
           lastKeptValue: c.lastKeptValue,
           day: c.day,
           dayCount: c.dayCount,
+          ...(c.lastFlushMs !== undefined ? { lastFlushMs: c.lastFlushMs } : {}),
+          ...(c.pending ? { pending: { ...c.pending } } : {}),
         };
       }
       return out;
@@ -287,5 +431,6 @@ export function createSampler(cfg: SamplerOptions) {
       channels: channels.size,
       overflowChannels: overflow.size,
     }),
+    flushEligible,
   };
 }

@@ -216,6 +216,46 @@ describe('delta adapter', () => {
 });
 
 describe('record policy', () => {
+  it('keeps the latest significant runtime value from a short trip and flushes it when eligible', async () => {
+    const { sink, send, sampler } = setup({
+      engineHours: { recordIntervalMinutes: 60, minChangeHours: 0.1 },
+    });
+    expect(await send('propulsion.a.runTime', 0, T0)).toBe(1);
+    expect(await send('propulsion.a.runTime', 3600 * 0.2, T0 + 20 * MIN)).toBe(0);
+    expect(await send('propulsion.a.runTime', 3600 * 0.4, T0 + 40 * MIN)).toBe(0);
+    expect(sink.readings).toHaveLength(1);
+    expect(await sampler.flushEligible(T0 + 60 * MIN)).toBe(1);
+    expect(sink.readings).toEqual([
+      { path: 'propulsion.a.runTime', value: 0, recordedAt: iso(T0) },
+      { path: 'propulsion.a.runTime', value: 3600 * 0.4, recordedAt: iso(T0 + 40 * MIN) },
+    ]);
+    // The actual Signal K timestamp is retained, not the time the timer happened to flush.
+    expect(await sampler.flushEligible(T0 + 2 * 60 * MIN)).toBe(0);
+  });
+
+  it('maintains the configured interval after a deferred runtime write', async () => {
+    let now = T0;
+    const sink = new MemSink();
+    const sampler = createSampler({
+      options: parseOptions(enableAll(allHourly)).upload,
+      sink,
+      now: () => now,
+    });
+    const send = (value: number, minutes: number) => {
+      now = T0 + minutes * MIN;
+      return sampler.handleDelta({
+        updates: [{ timestamp: iso(now), values: [{ path: 'propulsion.a.runTime', value }] }],
+      });
+    };
+    await send(0, 0);
+    await send(3600 * 0.2, 30);
+    expect(await sampler.flushEligible(T0 + 60 * MIN)).toBe(1);
+    expect(await send(3600 * 0.4, 95)).toBe(0);
+    expect(await sampler.flushEligible(T0 + 119 * MIN)).toBe(0);
+    expect(await sampler.flushEligible(T0 + 120 * MIN)).toBe(1);
+    expect(sink.readings.at(-1)?.recordedAt).toBe(iso(T0 + 95 * MIN));
+  });
+
   it('enforces the record interval floor', async () => {
     const { send } = setup({ engineHours: { recordIntervalMinutes: 120, minChangeHours: 0.1 } });
     expect(await send('propulsion.a.runTime', 0, T0)).toBe(1);
@@ -497,6 +537,61 @@ describe('sampler restart state', () => {
     expect(b.readings).toHaveLength(0);
     await s3.handleDelta(d(T0 + 61 * MIN, 13));
     expect(b.readings).toHaveLength(1);
+  });
+
+  it('persists pending runtime state so a restart can flush without another delta', async () => {
+    const a = new MemSink();
+    const options = parseOptions(
+      enableAll({ engineHours: { recordIntervalMinutes: 60, minChangeHours: 0.1 } }),
+    ).upload;
+    const s1 = createSampler({ options, sink: a, now: () => T0 + 35 * MIN });
+    await s1.handleDelta({
+      updates: [{ timestamp: iso(T0), values: [{ path: 'propulsion.a.runTime', value: 0 }] }],
+    });
+    await s1.handleDelta({
+      updates: [
+        {
+          timestamp: iso(T0 + 30 * MIN),
+          values: [{ path: 'propulsion.a.runTime', value: 3600 * 0.4 }],
+        },
+      ],
+    });
+    const b = new MemSink();
+    const s2 = createSampler({
+      options,
+      sink: b,
+      now: () => T0 + 60 * MIN,
+      initial: JSON.parse(JSON.stringify(s1.snapshot())),
+    });
+    expect(await s2.flushEligible(T0 + 60 * MIN)).toBe(1);
+    expect(b.readings).toEqual([
+      {
+        path: 'propulsion.a.runTime',
+        value: 3600 * 0.4,
+        recordedAt: iso(T0 + 30 * MIN),
+      },
+    ]);
+  });
+
+  it('does not drain a pending runtime when that engine is no longer selected', async () => {
+    const { sampler, send } = setup(allHourly, T0 + 30 * MIN);
+    await send('propulsion.port.runTime', 0, T0);
+    await send('propulsion.port.runTime', 3600 * 0.4, T0 + 30 * MIN);
+    expect(sampler.snapshot()['propulsion.port.runTime']?.pending).toBeDefined();
+
+    const sink = new MemSink();
+    const restricted = createSampler({
+      options: parseOptions(
+        enableAll({
+          engineHours: { ...hourly, instances: { mode: 'selected', ids: ['starboard'] } },
+        }),
+      ).upload,
+      now: () => T0 + 60 * MIN,
+      initial: sampler.snapshot(),
+      sink,
+    });
+    expect(await restricted.flushEligible()).toBe(0);
+    expect(sink.readings).toEqual([]);
   });
 
   it('ignores a malformed or non-permitted initial state', () => {

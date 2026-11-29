@@ -91,9 +91,10 @@ VesselTwin.` after that.
 
 The first readings go out a few minutes after the plugin starts, then at most once a day by default
 (you can set a shorter send interval). Each sensor records at most once an hour at the fastest
-setting, and once a day by default. Signal K keeps current values in memory only, so after a server
-restart a reading appears once the device sends a value again (engine hours, for example, show up
-the next time the engine runs).
+setting, and once a day by default. If engine hours change during a shorter trip, the plugin
+keeps the latest reading that meets your minimum-change setting and queues it once the recording
+interval allows, even if the engine has stopped reporting. It keeps the original observation time.
+The upload interval still controls when queued readings are sent.
 
 ### Set up sensors in VesselTwin
 
