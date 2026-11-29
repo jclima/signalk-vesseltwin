@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-11-28
+
+### Fixed
+
+- Engine-hour readings observed during short trips are retained and queued when the recording
+  interval allows, even after Signal K stops reporting the engine, preserving the original
+  observation time.
+
 ## [0.2.3] - 2026-11-02
 
 Version 0.2.2 was tagged but never published to npm; its changes are included in this release.

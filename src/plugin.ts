@@ -53,7 +53,7 @@ export interface ResponseLike {
 }
 
 export const PLUGIN_ID = 'signalk-vesseltwin';
-export const PLUGIN_VERSION = '0.2.3';
+export const PLUGIN_VERSION = '0.2.4';
 
 export interface PluginDeps {
   fetch?: FetchLike;
