@@ -2505,6 +2505,44 @@ describe('upload pipeline', () => {
     }
   }
 
+  it('uploads the final short-trip engine hours without another delta', async () => {
+    const runtime = 'propulsion.port.runTime';
+    const { h, sm } = await running({
+      settings: {
+        uploadEnabled: true,
+        uploadIntervalMinutes: 5,
+        engineHours: { enabled: true, recordIntervalMinutes: 60 },
+      },
+    });
+    try {
+      await h.until(() => sm.subscriptions.length > 0);
+      sm.deliver(delta(runtime, 100 * 3600));
+      await h.until(async () => (await uploadBlock(h)).queued === 1);
+      await firstAttempt(h);
+      await h.until(async () => (await uploadBlock(h)).queued === 0);
+      await h.tick(30 * MIN);
+      const observation = new Date().toISOString();
+      sm.deliver(delta(runtime, 100.5 * 3600));
+      expect(h.readingCalls.flatMap((call) => call.body.readings)).toHaveLength(1);
+
+      await h.tick(31 * MIN);
+      await h.until(
+        async () =>
+          (await uploadBlock(h)).queued === 1 ||
+          h.readingCalls.flatMap((call) => call.body.readings).length === 2,
+      );
+      await h.tick(6 * MIN);
+      await h.until(() => h.readingCalls.flatMap((call) => call.body.readings).length === 2);
+      expect(h.readingCalls.flatMap((call) => call.body.readings).at(-1)).toMatchObject({
+        path: runtime,
+        value: 100.5 * 3600,
+        recordedAt: observation,
+      });
+    } finally {
+      await stopAndSettle(h);
+    }
+  });
+
   it('a restart with the same steady value queues nothing new; a newer one after the interval does', async () => {
     const dir = tempDir();
     await seed(dir);

@@ -53,7 +53,7 @@ export interface ResponseLike {
 }
 
 export const PLUGIN_ID = 'signalk-vesseltwin';
-export const PLUGIN_VERSION = '0.2.3';
+export const PLUGIN_VERSION = '0.2.4';
 
 export interface PluginDeps {
   fetch?: FetchLike;
@@ -407,6 +407,7 @@ export function createPlugin(app: SignalKApp, deps: PluginDeps = {}) {
     let dirty = false;
     let closed = false;
     let timer: NodeJS.Timeout | undefined;
+    let pendingFlushTimer: NodeJS.Timeout | undefined;
     let inflight: Promise<void> = Promise.resolve();
     const save = (): Promise<void> => {
       if (closed) return inflight;
@@ -432,6 +433,8 @@ export function createPlugin(app: SignalKApp, deps: PluginDeps = {}) {
       closed = true;
       if (timer) clearTimeout(timer);
       timer = undefined;
+      if (pendingFlushTimer) clearTimeout(pendingFlushTimer);
+      pendingFlushTimer = undefined;
       await inflight;
       dirty = false;
       try {
@@ -479,8 +482,23 @@ export function createPlugin(app: SignalKApp, deps: PluginDeps = {}) {
         app.debug(`reading sampler state failed: ${redactError(err)}`);
       }
       if (!current() || livePipe()?.halted) return;
-      const s = createSampler({ options: upload, sink, now, initial });
+      const s = createSampler({ options: upload, sink, now, initial, onPendingChanged: markDirty });
       sampler = s;
+      const schedulePendingFlush = (): void => {
+        if (closed || !current() || livePipe()?.halted || !upload.engineHours.active) return;
+        pendingFlushTimer = setTimeout(() => {
+          pendingFlushTimer = undefined;
+          if (!current() || livePipe()?.halted) return;
+          void s
+            .flushEligible()
+            .catch((err: unknown) => {
+              app.debug(`pending reading not recorded: ${redactError(err)}`);
+            })
+            .finally(schedulePendingFlush);
+        }, 60_000);
+        pendingFlushTimer.unref();
+      };
+      schedulePendingFlush();
       const feed = (d: unknown): void => {
         s.handleDelta(d).catch((err: unknown) => {
           if (err instanceof PipelineStopped) return; // expected while stopping: not an error
