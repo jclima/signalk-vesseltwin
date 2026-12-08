@@ -180,7 +180,7 @@ function render(snap: Snapshot, controller: PairingController, now: number): voi
     link = snap.problem.link;
   } else if (snap.status) {
     const remaining = remainingSeconds(snap.status.expiresInSeconds, now - snap.receivedAt);
-    const s = describeStatus(snap.status, remaining, now);
+    const s = describeStatus(snap.status, remaining);
     title = s.title;
     message = s.message;
     hint = s.hint;

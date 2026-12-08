@@ -107,6 +107,14 @@ In VesselTwin, open the boat's page and find **Sensor channels**. Sensors that l
 equipment on your boat appear under **Unmapped sensors**. Choose **Confirm sensor** once you've
 checked it against your own gauge. Nothing is used until you confirm.
 
+The admin-only VesselTwin page reports the facts the plugin can verify: whether sending is enabled,
+whether Signal K can provide readings, readings queued locally while VesselTwin is unreachable,
+readings accepted by VesselTwin, and readings VesselTwin held for review. It does not claim that all
+sensors are mapped merely because the server reports zero sensors awaiting setup; use the [VesselTwin
+connection guide](https://www.vesseltwin.io/connected-boat) to check mapped equipment under Settings
+
+> Integrations > Signal K.
+
 ## What gets sent (privacy)
 
 - **Never sent: position, tracks, MMSI, callsign, vessel or crew names, free text, or any AIS

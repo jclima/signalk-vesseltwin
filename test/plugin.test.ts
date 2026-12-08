@@ -2516,13 +2516,14 @@ describe('upload pipeline', () => {
     });
     try {
       await h.until(() => sm.subscriptions.length > 0);
-      sm.deliver(delta(runtime, 100 * 3600));
+      // A prior value qualifies the sampler; the delayed short-trip value below is 120.5 h.
+      sm.deliver(delta(runtime, 432000));
       await h.until(async () => (await uploadBlock(h)).queued === 1);
       await firstAttempt(h);
       await h.until(async () => (await uploadBlock(h)).queued === 0);
       await h.tick(30 * MIN);
       const observation = new Date().toISOString();
-      sm.deliver(delta(runtime, 100.5 * 3600));
+      sm.deliver(delta(runtime, 433800));
       expect(h.readingCalls.flatMap((call) => call.body.readings)).toHaveLength(1);
 
       await h.tick(31 * MIN);
@@ -2535,7 +2536,7 @@ describe('upload pipeline', () => {
       await h.until(() => h.readingCalls.flatMap((call) => call.body.readings).length === 2);
       expect(h.readingCalls.flatMap((call) => call.body.readings).at(-1)).toMatchObject({
         path: runtime,
-        value: 100.5 * 3600,
+        value: 433800,
         recordedAt: observation,
       });
     } finally {
