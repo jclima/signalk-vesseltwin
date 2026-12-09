@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-09
+
+### Changed
+
+- Clarified the admin-only delivery status so accepted readings, readings held for review, local
+  queues, paused accounts, and unreachable services are distinguished without inferring delivery
+  from timing or sensor setup counts.
+- Added a direct VesselTwin connection guide link for checking mapped equipment under Settings >
+  Integrations > Signal K.
+
 ## [0.2.4] - 2026-11-28
 
 ### Fixed

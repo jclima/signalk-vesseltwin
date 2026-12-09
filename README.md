@@ -15,7 +15,7 @@ too; VesselStack is optional. [See how the tools fit together](https://www.vesse
 - **Never sends**: position, tracks, MMSI, callsign, vessel or crew names, free text, or any AIS data.
 - **Off by default**: pairing alone sends no readings.
 
-> **Status: version 0.2.4, published on npm.** Connecting your boat works, and the plugin can send
+> **Status: version 0.2.5, release prepared.** Connecting your boat works, and the plugin can send
 > engine and generator run time, battery voltage and charge, and tank levels once the owner turns
 > sending on. **Sending readings is off until you turn it on** in the plugin
 > settings, and nothing is sent before then. After the first readings arrive, you map and confirm
@@ -106,6 +106,14 @@ VesselTwin.` and the Webapps > VesselTwin page shows how many.
 In VesselTwin, open the boat's page and find **Sensor channels**. Sensors that look like they match
 equipment on your boat appear under **Unmapped sensors**. Choose **Confirm sensor** once you've
 checked it against your own gauge. Nothing is used until you confirm.
+
+The admin-only VesselTwin page reports the facts the plugin can verify: whether sending is enabled,
+whether Signal K can provide readings, readings queued locally while VesselTwin is unreachable,
+readings accepted by VesselTwin, and readings VesselTwin held for review. It does not claim that all
+sensors are mapped merely because the server reports zero sensors awaiting setup; use the [VesselTwin
+connection guide](https://www.vesseltwin.io/connected-boat) to check mapped equipment under Settings
+
+> Integrations > Signal K.
 
 ## What gets sent (privacy)
 

@@ -6,6 +6,8 @@ export const PLUGIN_BASE = '/plugins/signalk-vesseltwin';
 export const ADMIN_LOGIN_PATH = '/admin/#/login';
 export const PLUGIN_CONFIG_PATH = '/admin/#/serverConfiguration/plugins/signalk-vesseltwin';
 export const DEFAULT_API_ORIGIN = 'https://api.vesseltwin.io';
+/** Verified owner guide: it explains Settings > Integrations and sensor confirmation. */
+export const SENSOR_SETUP_URL = 'https://www.vesseltwin.io/connected-boat';
 /** Mirrors `LEGACY_SEND_WARNING` and `SUBSCRIPTIONS_UNAVAILABLE` in src (a contract test compares them). */
 export const LEGACY_SEND_WARNING = 'legacy_send_settings';
 export const SUBSCRIPTIONS_UNAVAILABLE = 'subscriptions_unavailable';
@@ -49,7 +51,10 @@ export interface UploadModel {
   /** Channels VesselTwin is waiting to have set up; null when unknown. */
   awaitingSetup: number | null;
   queued: number | null;
-  /** ISO time of the last accepted batch, or null. */
+  /** Reading results reported by VesselTwin since this plugin start. */
+  accepted: number | null;
+  held: number | null;
+  /** ISO time of the last valid server reply, or null. */
   lastSentAt: string | null;
 }
 
@@ -155,12 +160,19 @@ function parseUpload(v: unknown): UploadModel {
   const anyActive = Object.values(cats).some((c) => isRecord(c) && c.active === true);
   const warnings = Array.isArray(u.warnings) ? u.warnings : [];
   const summary = isRecord(u.summary) ? u.summary : {};
+  const results = isRecord(u.results) ? u.results : {};
+  const held = ['held_unmapped', 'held_unconfirmed', 'held_review'].reduce(
+    (total, key) => total + (count(results[key]) ?? 0),
+    0,
+  );
   return {
     sending: u.enabled === true && anyActive,
     legacyWarning: u.enabled !== true && warnings.includes(LEGACY_SEND_WARNING),
     subscriptionsUnavailable: u.unavailableReason === SUBSCRIPTIONS_UNAVAILABLE,
     awaitingSetup: count(summary.awaitingSetup),
     queued: count(u.queued),
+    accepted: count(results.accepted),
+    held: held > 0 ? held : count(results.accepted) === null ? null : 0,
     lastSentAt: isoTime(u.lastSentAt),
   };
 }
@@ -279,6 +291,8 @@ export const LEGACY_COPY =
   'Sending readings now needs to be turned on again in the plugin settings.';
 export const SENDING_ON_COPY = 'Sending readings is on.';
 export const SENDING_OFF_COPY = 'Sending readings is off. Turn it on in the plugin settings.';
+export const SENSOR_SETUP_COPY =
+  'Check mapped equipment in VesselTwin Settings > Integrations > Signal K.';
 
 /** `YYYY-MM-DD HH:MM UTC`, independent of the browser's time zone. */
 function utcStamp(iso: string): string {
@@ -299,7 +313,7 @@ export function formatLastSent(iso: string, nowMs: number | null): string {
 }
 
 /** The upload facts for the admin page. Only for a paired plugin whose credential works. */
-export function uploadLines(m: StatusModel, nowMs: number | null): string[] {
+export function uploadLines(m: StatusModel): string[] {
   if (!m.paired || m.state === 'reauth_required') return [];
   const u = m.upload;
   const out: string[] = [];
@@ -317,31 +331,49 @@ export function uploadLines(m: StatusModel, nowMs: number | null): string[] {
     );
   }
   if (u.sending) {
-    if (u.queued !== null) {
+    if (u.queued !== null && m.state === 'paused' && u.queued > 0) {
+      out.push(
+        u.queued === 1
+          ? '1 reading is queued on this server while the VesselTwin account is paused.'
+          : `${String(u.queued)} readings are queued on this server while the VesselTwin account is paused.`,
+      );
+    } else if (u.queued !== null && m.state === 'offline' && u.queued > 0) {
+      out.push(
+        u.queued === 1
+          ? '1 reading is queued on this server until VesselTwin is reachable.'
+          : `${String(u.queued)} readings are queued on this server until VesselTwin is reachable.`,
+      );
+    } else if (u.queued !== null) {
       out.push(
         u.queued === 1
           ? '1 reading is waiting to be sent.'
           : `${String(u.queued)} readings are waiting to be sent.`,
       );
     }
-    out.push(
-      u.lastSentAt === null
-        ? 'Nothing has been sent yet.'
-        : `Last sent: ${formatLastSent(u.lastSentAt, nowMs)}.`,
-    );
+    if (u.accepted !== null && u.accepted > 0) {
+      out.push(
+        u.accepted === 1
+          ? 'VesselTwin accepted 1 reading.'
+          : `VesselTwin accepted ${String(u.accepted)} readings.`,
+      );
+    }
+    if (u.held !== null && u.held > 0) {
+      out.push(
+        u.held === 1
+          ? 'VesselTwin held 1 reading for review; check mapped equipment in Settings > Integrations > Signal K.'
+          : `VesselTwin held ${String(u.held)} readings for review; check mapped equipment in Settings > Integrations > Signal K.`,
+      );
+    } else if (u.accepted === null || u.accepted === 0) {
+      out.push('No server acceptance has been reported yet.');
+    }
   }
   return out;
 }
 
 /**
  * Everything the DOM layer needs for one status, given the seconds left on a pairing code.
- * `nowMs` (epoch ms) only formats the "last sent" age; without it the time is shown in UTC.
  */
-export function describeStatus(
-  m: StatusModel,
-  remaining: number | null,
-  nowMs: number | null = null,
-): Screen {
+export function describeStatus(m: StatusModel, remaining: number | null): Screen {
   const message = m.state === 'unknown' ? GENERIC_STATUS_COPY : m.message || TITLES[m.state];
   let countdown: string | null = null;
   if (m.state === 'pairing' && remaining !== null) {
@@ -356,14 +388,19 @@ export function describeStatus(
         ? 'Update it in the Signal K Appstore, then restart the server.'
         : null,
     warning: m.credentialPermissionWarning ? CREDENTIAL_PERMISSION_COPY : null,
-    uploadLines: uploadLines(m, nowMs),
+    uploadLines: uploadLines(m),
     code: showPairing ? m.userCode : null,
     link:
       showPairing && m.verificationUrl
         ? { href: m.verificationUrl, label: 'Open VesselTwin to approve', external: true }
         : m.state === 'config_error'
           ? { href: PLUGIN_CONFIG_PATH, label: 'Open the plugin settings', external: false }
-          : null,
+          : m.paired &&
+              ((m.upload.awaitingSetup !== null && m.upload.awaitingSetup > 0) ||
+                (m.upload.accepted !== null && m.upload.accepted > 0) ||
+                (m.upload.held !== null && m.upload.held > 0))
+            ? { href: SENSOR_SETUP_URL, label: SENSOR_SETUP_COPY, external: true }
+            : null,
     countdown,
     actions: actionsFor(m),
     apiHint: m.apiHint,

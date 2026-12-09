@@ -10,6 +10,8 @@ import {
   SENDING_ON_COPY,
   SUBSCRIPTIONS_COPY,
   SUBSCRIPTIONS_UNAVAILABLE,
+  SENSOR_SETUP_COPY,
+  SENSOR_SETUP_URL,
   actionsFor,
   cleanText,
   describeProblem,
@@ -284,7 +286,6 @@ describe('describeProblem', () => {
 });
 
 describe('upload lines', () => {
-  const NOW = Date.parse('2026-01-01T12:00:00.000Z');
   const mk = (upload: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
     parseStatus({ state: 'connected', paired: true, message: 'x', upload, ...extra });
   const sendingOn = {
@@ -295,61 +296,110 @@ describe('upload lines', () => {
   };
 
   it('says sending is off, and nothing else, for default settings', () => {
-    expect(uploadLines(mk({ enabled: false, categories: {} }), NOW)).toEqual([SENDING_OFF_COPY]);
+    expect(uploadLines(mk({ enabled: false, categories: {} }))).toEqual([SENDING_OFF_COPY]);
   });
   it('treats a switch with no active category as off', () => {
     const m = mk({ enabled: true, categories: { batteries: { active: false } } });
-    expect(uploadLines(m, NOW)).toEqual([SENDING_OFF_COPY]);
+    expect(uploadLines(m)).toEqual([SENDING_OFF_COPY]);
   });
   it('shows on, queue and never-sent when sending is on', () => {
-    expect(uploadLines(mk({ ...sendingOn, queued: 3 }), NOW)).toEqual([
+    expect(uploadLines(mk({ ...sendingOn, queued: 3 }))).toEqual([
       SENDING_ON_COPY,
       '3 readings are waiting to be sent.',
-      'Nothing has been sent yet.',
+      'No server acceptance has been reported yet.',
     ]);
-    expect(uploadLines(mk({ ...sendingOn, queued: 1 }), NOW)[1]).toBe(
+    expect(uploadLines(mk({ ...sendingOn, queued: 1 }))[1]).toBe(
       '1 reading is waiting to be sent.',
     );
   });
   it('shows how long ago the last batch went out', () => {
-    const m = mk({ ...sendingOn, lastSentAt: '2026-01-01T11:55:00.000Z' });
-    expect(uploadLines(m, NOW).at(-1)).toBe('Last sent: 5 minutes ago.');
+    const m = mk({
+      ...sendingOn,
+      lastSentAt: '2026-01-01T11:55:00.000Z',
+      results: { accepted: 1 },
+    });
+    expect(uploadLines(m).at(-1)).toBe('VesselTwin accepted 1 reading.');
   });
   it('says channels need setup, singular and plural, only above zero', () => {
-    const setup = (n: number) =>
-      uploadLines(mk({ ...sendingOn, summary: { awaitingSetup: n } }), NOW);
+    const setup = (n: number) => uploadLines(mk({ ...sendingOn, summary: { awaitingSetup: n } }));
     expect(setup(2)).toContain('2 channels need setup in the VesselTwin app.');
     expect(setup(1)).toContain('1 channel needs setup in the VesselTwin app.');
     expect(setup(0).join(' ')).not.toMatch(/setup/);
   });
+  it('does not infer mapping confirmation from zero awaitingSetup', () => {
+    const m = mk({ ...sendingOn, summary: { channels: 2, awaitingSetup: 0, held: 0 } });
+    expect(uploadLines(m).join(' ')).not.toMatch(/confirm|mapped|accepted/);
+  });
+  it('shows accepted and held results, and an explicit setup link when needed', () => {
+    const accepted = mk({ ...sendingOn, results: { accepted: 3 } });
+    expect(uploadLines(accepted)).toContain('VesselTwin accepted 3 readings.');
+    expect(describeStatus(accepted, null).link).toEqual({
+      href: SENSOR_SETUP_URL,
+      label: SENSOR_SETUP_COPY,
+      external: true,
+    });
+    const held = mk({ ...sendingOn, results: { held_unconfirmed: 2 } });
+    expect(uploadLines(held)).toContain(
+      'VesselTwin held 2 readings for review; check mapped equipment in Settings > Integrations > Signal K.',
+    );
+    const mixed = mk({ ...sendingOn, queued: null, results: { accepted: 3, held_review: 2 } });
+    expect(uploadLines(mixed)).toEqual([
+      SENDING_ON_COPY,
+      'VesselTwin accepted 3 readings.',
+      'VesselTwin held 2 readings for review; check mapped equipment in Settings > Integrations > Signal K.',
+    ]);
+    const setup = mk({ ...sendingOn, summary: { channels: 1, awaitingSetup: 1, held: 1 } });
+    const screen = describeStatus(setup, null);
+    expect(screen.link).toEqual({
+      href: SENSOR_SETUP_URL,
+      label: SENSOR_SETUP_COPY,
+      external: true,
+    });
+  });
+  it('labels queued readings as local backlog while VesselTwin is unreachable', () => {
+    const m = parseStatus({ state: 'offline', paired: true, upload: { ...sendingOn, queued: 2 } });
+    expect(uploadLines(m)).toContain(
+      '2 readings are queued on this server until VesselTwin is reachable.',
+    );
+  });
+  it('labels queued readings separately while the VesselTwin account is paused', () => {
+    const m = parseStatus({ state: 'paused', paired: true, upload: { ...sendingOn, queued: 2 } });
+    expect(uploadLines(m)).toContain(
+      '2 readings are queued on this server while the VesselTwin account is paused.',
+    );
+  });
   it('asks to turn sending on again for old settings, but only while it is off', () => {
     expect(
-      uploadLines(mk({ enabled: false, categories: {}, warnings: [LEGACY_SEND_WARNING] }), NOW),
+      uploadLines(mk({ enabled: false, categories: {}, warnings: [LEGACY_SEND_WARNING] })),
     ).toEqual([LEGACY_COPY, SENDING_OFF_COPY]);
     expect(LEGACY_COPY).toBe(
       'Sending readings now needs to be turned on again in the plugin settings.',
     );
     const on = mk({ ...sendingOn, warnings: [LEGACY_SEND_WARNING] });
-    expect(uploadLines(on, NOW)).not.toContain(LEGACY_COPY);
+    expect(uploadLines(on)).not.toContain(LEGACY_COPY);
   });
   it('shows only the subscription message when the server cannot provide readings', () => {
     const m = mk({ ...sendingOn, unavailableReason: SUBSCRIPTIONS_UNAVAILABLE });
-    expect(uploadLines(m, NOW)).toEqual([SUBSCRIPTIONS_COPY]);
+    expect(uploadLines(m)).toEqual([SUBSCRIPTIONS_COPY]);
   });
   it('shows nothing when unpaired, re-pair is needed, or the block is missing or junk', () => {
-    expect(uploadLines(parseStatus({ state: 'not_paired', paired: false }), NOW)).toEqual([]);
+    expect(uploadLines(parseStatus({ state: 'not_paired', paired: false }))).toEqual([]);
     expect(
-      uploadLines(parseStatus({ state: 'reauth_required', paired: false, upload: sendingOn }), NOW),
+      uploadLines(parseStatus({ state: 'reauth_required', paired: false, upload: sendingOn })),
     ).toEqual([]);
     for (const junk of [null, 'x', 7, [], { queued: 'many', summary: 'x', categories: 'x' }]) {
       const m = parseStatus({ state: 'connected', paired: true, upload: junk });
-      expect(uploadLines(m, NOW)).toEqual([SENDING_OFF_COPY]);
+      expect(uploadLines(m)).toEqual([SENDING_OFF_COPY]);
     }
   });
-  it('is carried by describeStatus and takes the clock from the caller', () => {
-    const m = mk({ ...sendingOn, lastSentAt: '2026-01-01T11:00:00.000Z' });
-    expect(describeStatus(m, null, NOW).uploadLines.at(-1)).toBe('Last sent: 1 hour ago.');
-    expect(describeStatus(m, null).uploadLines.at(-1)).toBe('Last sent: 2026-01-01 11:00 UTC.');
+  it('is carried by describeStatus without timing inference', () => {
+    const m = mk({
+      ...sendingOn,
+      lastSentAt: '2026-01-01T11:00:00.000Z',
+      results: { accepted: 1 },
+    });
+    expect(describeStatus(m, null).uploadLines.at(-1)).toBe('VesselTwin accepted 1 reading.');
+    expect(describeStatus(m, null).uploadLines.at(-1)).toBe('VesselTwin accepted 1 reading.');
   });
 });
 
