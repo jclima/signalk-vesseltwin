@@ -1,6 +1,9 @@
 # VesselTwin for Signal K
 
-![VesselTwin for Signal K](public/icon.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="public/lockup-on-dark.svg" />
+  <img src="public/lockup-on-light.svg" alt="VesselTwin for Signal K" />
+</picture>
 
 Know when service is due without copying engine hours by hand. This
 [Signal K](https://signalk.org) plugin brings selected engine hours, battery readings, and tank

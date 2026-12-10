@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Updated the pairing page and package marks to the VesselTwin v5 family identity, including teal
+  working-interface actions and light/dark lockups.
+
 ## [0.2.5] - 2026-12-09
 
 ### Changed

@@ -171,6 +171,11 @@ export const PACK_ALLOWED_FILES = new Set(['README.md', 'LICENSE', 'SECURITY.md'
 export const PACK_ALLOWED_UI_FILES = new Set([
   'public/index.html',
   'public/icon.png',
+  'public/icon-1024.png',
+  'public/icon.svg',
+  'public/icon-small.svg',
+  'public/lockup-on-dark.svg',
+  'public/lockup-on-light.svg',
   'public/style.css',
   'public/app.js',
   'public/view.js',

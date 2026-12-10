@@ -44,14 +44,16 @@ describe('public/index.html', () => {
   });
   it('loads only relative assets', () => {
     const refs = [...html.matchAll(/\b(?:src|href)="([^"]*)"/g)].map((m) => m[1] ?? '');
-    expect(refs.sort()).toEqual(['app.js', 'icon.png', 'icon.png', 'style.css']);
+    expect(refs.sort()).toEqual(['app.js', 'icon-small.svg', 'icon.svg', 'style.css']);
     for (const r of refs) expect(r).not.toMatch(/^([a-z]+:)?\/|\.\./i);
   });
-  it('uses the packaged PNG icon for the favicon and brand header', () => {
+  it('uses the supplied SVG marks for small and full-size surfaces', () => {
     expect(packageJson.signalk?.appIcon).toBe('./icon.png');
-    expect(html).toMatch(/<link rel="icon" type="image\/png" href="icon\.png" \/>/);
-    expect(html).toMatch(/<img src="icon\.png" width="56" height="56" alt="" \/>/);
+    expect(html).toMatch(/<link rel="icon" type="image\/svg\+xml" href="icon-small\.svg" \/>/);
+    expect(html).toMatch(/<img src="icon\.svg" width="56" height="56" alt="" \/>/);
     expect(existsSync(join(root, 'public', 'icon.png'))).toBe(true);
+    expect(existsSync(join(root, 'public', 'icon-1024.png'))).toBe(true);
+    expect(existsSync(join(root, 'public', 'icon-small.svg'))).toBe(true);
     expect(icon.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
     expect(icon.readUInt32BE(16)).toBe(256);
     expect(icon.readUInt32BE(20)).toBe(256);
