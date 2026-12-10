@@ -125,6 +125,14 @@ equal the schema's path allowlist. Only `src/uploader.ts` may contain the ingest
 by default and sends nothing without the owner's explicit `uploadEnabled`; old `send*` settings never
 enable it.
 
+## Brand
+
+Read `docs/brand.md` before changing the web app's appearance, any user-facing wording, the README's
+opening, or the icon. In short: the public name is "VesselTwin for Signal K" (label "VesselTwin"
+inside Signal K); say "selected readings", never "sync" or "live"; name connection states exactly;
+use the privacy statement as written; never redraw or generate an icon; do not change the accent
+colour until the family action colour is settled.
+
 ## Public repo hygiene
 
 This repository is public. Never commit secrets, tokens, real credentials or pairing codes (use obvious
