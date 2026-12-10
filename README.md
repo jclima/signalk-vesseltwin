@@ -1,29 +1,46 @@
 # VesselTwin for Signal K
 
-![VesselTwin](public/icon.png)
+![VesselTwin for Signal K](public/icon.png)
 
-[VesselTwin](https://vesseltwin.io) keeps your boat's record in one place. This
-[Signal K](https://signalk.org) server plugin sends engine hours, battery readings, and tank levels
-from your boat's Signal K server to that record, so hour-based service comes due on real hours.
+Know when service is due without copying engine hours by hand. This
+[Signal K](https://signalk.org) plugin brings selected engine hours, battery readings, and tank
+levels into [VesselTwin](https://www.vesseltwin.io), where confirmed readings can help you see when
+service is due by real engine hours.
 
-Already running [VesselStack](https://github.com/jclima/VesselStack)? Keep its onboard tools alongside
-your VesselTwin record and use this plugin as the optional bridge. An existing Signal K server works
-too; VesselStack is optional. [See how the tools fit together](https://www.vesseltwin.io/connected-boat).
+[Install and connect](#install) · [See the connected-boat story](https://www.vesseltwin.io/connected-boat) ·
+[Read the privacy rules](#what-gets-sent-privacy)
 
-- **Sends**: engine and generator run time, battery voltage and charge, and tank levels, only for
-  the categories you turn on.
-- **Never sends**: position, tracks, MMSI, callsign, vessel or crew names, free text, or any AIS data.
-- **Off by default**: pairing alone sends no readings.
+## How the three pieces fit
 
-> **Status: version 0.2.5, release prepared.** Connecting your boat works, and the plugin can send
-> engine and generator run time, battery voltage and charge, and tank levels once the owner turns
-> sending on. **Sending readings is off until you turn it on** in the plugin
-> settings, and nothing is sent before then. After the first readings arrive, you map and confirm
-> each sensor in the VesselTwin app before anything is recorded to your boat's record.
+![Your Signal K server, with optional VesselStack, sends selected readings through the plugin to your private VesselTwin record](docs/images/connected-boat.png)
 
-> VesselTwin is in early access — features, availability, and pricing may change as we learn from early owners.
+| Tool                                                 | Job                                                                                                                                                        | Required?                                 |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| [VesselStack](https://github.com/jclima/VesselStack) | Self-hosted monitoring, dashboards, automation, local history, and diagnostics on the boat computer you control.                                           | Optional                                  |
+| [Signal K](https://signalk.org) + this plugin        | Reads only the enabled Signal K paths and periodically sends selected readings after you opt in.                                                           | An existing Signal K 2.x server is enough |
+| [VesselTwin](https://www.vesseltwin.io)              | Keeps the private, long-term boat record, manuals, parts, work, expenses, and service history. New sensor channels wait for your mapping and confirmation. | Required for this cloud connection        |
+
+VesselStack is optional. The plugin works with an existing Signal K server, and VesselTwin can also
+be used on its own with records entered by hand. This connection is periodic record collection, not
+a live dashboard mirror.
+
+- **Selected readings only.** You choose engine and generator hours, battery voltage and charge, and
+  tank levels. Each category starts off. Within an enabled category, you can use all instances or
+  select specific ones.
+- **Owner-controlled.** Pairing alone sends no readings. The master sending switch and every
+  category start off.
+- **Review before recording.** New sensors wait for you to map them to the right equipment and
+  confirm them in VesselTwin.
+- **Private by design.** The plugin never reads or sends position, tracks, MMSI, callsign, vessel or
+  crew names, free text, or AIS data.
+
+> **Status: version 0.2.5, published on npm.** Sending readings is off until you turn it on.
+
+> VesselTwin is in early access. Features, availability, and pricing may change as we learn from early owners.
 
 ## What you need
+
+<a id="requirements"></a>
 
 - A [VesselTwin](https://www.vesseltwin.io/) account with a plan that includes the Signal K
   integration, normally Owner Pro. Account access must also be enabled. Check **Settings >
@@ -34,6 +51,9 @@ too; VesselStack is optional. [See how the tools fit together](https://www.vesse
 - Signal K security turned on, recommended. See [Security](#security).
 
 ## Install
+
+Already on VesselStack? Check its [VesselTwin integration guide](https://github.com/jclima/VesselStack/blob/main/docs/VESSELTWIN.md)
+first. Your install may already include the plugin.
 
 In the Signal K admin UI, open Appstore, search for "VesselTwin", choose Install, and restart the
 server.
@@ -63,6 +83,10 @@ Pair as an administrator, with Signal K security turned on.
    boat, and choose **Approve device**.
 5. The plugin picks up the approval within a few seconds and then checks the connection. The page
    and the status line show `Paired with ...` once that works.
+
+![Signal K Webapps pairing page](docs/images/pairing.png)
+
+_The Signal K pairing page with a sample code from the local demo._
 
 The code expires after 10 minutes. If it does, choose **Try again** to start pairing again.
 
@@ -107,13 +131,15 @@ In VesselTwin, open the boat's page and find **Sensor channels**. Sensors that l
 equipment on your boat appear under **Unmapped sensors**. Choose **Confirm sensor** once you've
 checked it against your own gauge. Nothing is used until you confirm.
 
+![The Signal K plugin reports two channels waiting for setup in VesselTwin](docs/images/sensor-setup.png)
+
+_The Signal K plugin shows which step comes next. This screenshot uses sample data from the local demo._
+
 The admin-only VesselTwin page reports the facts the plugin can verify: whether sending is enabled,
 whether Signal K can provide readings, readings queued locally while VesselTwin is unreachable,
-readings accepted by VesselTwin, and readings VesselTwin held for review. It does not claim that all
-sensors are mapped merely because the server reports zero sensors awaiting setup; use the [VesselTwin
-connection guide](https://www.vesseltwin.io/connected-boat) to check mapped equipment under Settings
-
-> Integrations > Signal K.
+readings accepted by VesselTwin, and readings VesselTwin held for review. Check mapped equipment
+under **Settings → Integrations → Signal K** in VesselTwin. See the
+[VesselTwin connection guide](https://www.vesseltwin.io/connected-boat) for the complete flow.
 
 ## What gets sent (privacy)
 
