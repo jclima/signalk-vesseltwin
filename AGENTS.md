@@ -130,8 +130,8 @@ enable it.
 Read `docs/brand.md` before changing the web app's appearance, any user-facing wording, the README's
 opening, or the icon. In short: the public name is "VesselTwin for Signal K" (label "VesselTwin"
 inside Signal K); say "selected readings", never "sync" or "live"; name connection states exactly;
-use the privacy statement as written; never redraw or generate an icon; do not change the accent
-colour until the family action colour is settled.
+use the privacy statement as written; never redraw or generate an icon; the accent for buttons, links
+and focus is the family teal given there.
 
 ## Public repo hygiene
 

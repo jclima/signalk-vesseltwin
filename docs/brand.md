@@ -31,19 +31,21 @@ The web app in `web/` and `public/style.css` currently uses its own neutral pale
 restyled, use the family values below through CSS variables, never as raw values in rules, and keep
 every text and control pair at WCAG 2.2 AA contrast in both themes.
 
-| Role            | Light     | Dark      |
-| --------------- | --------- | --------- |
-| Page background | `#F4F8FA` | `#0A1826` |
-| Card            | `#FFFFFF` | `#10253A` |
-| Text            | `#0A2341` | `#EAF2F6` |
-| Muted text      | `#526778` | `#B3C5D0` |
-| Control border  | `#778B9B` | `#7892A5` |
-| Link and focus  | `#006D89` | `#72C6CE` |
-| OK              | `#1E6F45` | `#78C99B` |
-| Warning         | `#8A6218` | `#E5BD68` |
-| Danger          | `#B3382E` | `#F08A80` |
+| Role                  | Light     | Dark      |
+| --------------------- | --------- | --------- |
+| Page background       | `#F4F8FA` | `#0A1826` |
+| Card                  | `#FFFFFF` | `#10253A` |
+| Text                  | `#0A2341` | `#EAF2F6` |
+| Muted text            | `#526778` | `#B3C5D0` |
+| Control border        | `#778B9B` | `#7892A5` |
+| Buttons, links, focus | `#005C78` | `#72C6CE` |
+| OK                    | `#1E6F45` | `#78C99B` |
+| Warning               | `#8A6218` | `#E5BD68` |
+| Danger                | `#B3382E` | `#F08A80` |
 
-The primary button colour is not settled across the family. Leave the current accent until it is.
+Buttons, links and the focus ring use the family's interface teal: `#005C78` with white button text
+in the light theme, and `#4AAEBE` buttons with `#0A1826` text plus `#72C6CE` links and focus in the
+dark theme. This replaces the current blue accent and amber focus when the web app is restyled.
 
 Typefaces are Archivo for headings, Public Sans for text and IBM Plex Mono for readings and codes,
 with system fallbacks. The plugin makes no external font requests.
