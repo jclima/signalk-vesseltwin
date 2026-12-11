@@ -37,7 +37,7 @@ a live dashboard mirror.
 - **Private by design.** The plugin never reads or sends position, tracks, MMSI, callsign, vessel or
   crew names, free text, or AIS data.
 
-> **Status: version 0.2.5, published on npm.** Sending readings is off until you turn it on.
+> **Status: version 0.3.0, published on npm.** Sending readings is off until you turn it on.
 
 > VesselTwin is in early access. Features, availability, and pricing may change as we learn from early owners.
 
