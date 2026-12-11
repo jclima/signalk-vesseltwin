@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-10
+
 ### Changed
 
 - Updated the pairing page and package marks to the VesselTwin v5 family identity, including teal

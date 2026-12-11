@@ -27,9 +27,8 @@ page holds the parts a contributor to this plugin needs.
 
 ## Colours and type
 
-The web app in `web/` and `public/style.css` currently uses its own neutral palette. When it is next
-restyled, use the family values below through CSS variables, never as raw values in rules, and keep
-every text and control pair at WCAG 2.2 AA contrast in both themes.
+The web app uses the family values below through CSS variables in `public/style.css`. Keep text
+and controls at WCAG 2.2 AA contrast in both themes.
 
 | Role                  | Light     | Dark      |
 | --------------------- | --------- | --------- |
@@ -45,12 +44,12 @@ every text and control pair at WCAG 2.2 AA contrast in both themes.
 
 Buttons, links and the focus ring use the family's interface teal: `#005C78` with white button text
 in the light theme, and `#4AAEBE` buttons with `#0A1826` text plus `#72C6CE` links and focus in the
-dark theme. This replaces the current blue accent and amber focus when the web app is restyled.
+dark theme.
 
 Typefaces are Archivo for headings, Public Sans for text and IBM Plex Mono for readings and codes,
 with system fallbacks. The plugin makes no external font requests.
 
 ## Icon
 
-`public/icon.png` is the current icon. A new family icon (the VesselTwin boat with a buoy beside it)
-is adopted and will replace it in a later change. Do not redraw, recolour or generate an icon.
+`public/icon.png` is the shipped family icon, showing the VesselTwin boat with a buoy beside it.
+Use `public/icon-small.svg` below 32 px. Do not redraw, recolour or generate an icon.
