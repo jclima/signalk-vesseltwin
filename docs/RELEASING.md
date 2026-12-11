@@ -37,8 +37,8 @@ published manually:
    ```
 
    Use npm >= 11.5.1 for trusted publishing (the workflow checks this; the first manual publish does
-   not use OIDC). `pnpm check:pack` asserts the tarball holds only `plugin/`, the six pairing page files in
-   `public/` (`index.html`, `icon.png`, `style.css`, `app.js`, `view.js`, `controller.js`), `README.md`,
+   not use OIDC). `pnpm check:pack` asserts the tarball holds only `plugin/`, the pairing page assets in
+   `public/`, `README.md`,
    `LICENSE`, `SECURITY.md` and `package.json`. `npm publish` runs `prepack`, which rebuilds. This
    manually published first version has no provenance attestation; that is expected.
 
@@ -102,7 +102,7 @@ matching `v*.*.*` should be protected by a ruleset, see one-time setup). On Node
 the tagged commit must be on `main`), then `pnpm preflight` (lint, typecheck including `tsc -p web`,
 tests, build, tarball check), then `npm publish --provenance --access public --ignore-scripts`.
 `--ignore-scripts` skips `prepack`, so the tarball is exactly the build that was just checked. The
-tarball holds only `plugin/`, the five `public/` files, README, LICENSE, SECURITY and `package.json`.
+tarball holds only `plugin/`, the public pairing assets, README, LICENSE, SECURITY and `package.json`.
 Approve the `npm-publish` environment if it has reviewers. If a run fails for infrastructure reasons, re-run it. Never move or
 delete a pushed tag; if the tag is wrong, fix forward with a new version.
 
